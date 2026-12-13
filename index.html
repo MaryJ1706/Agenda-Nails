@@ -1,0 +1,399 @@
+
+
+<!DOCTYPE html>
+
+<html lang="it">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<meta name="apple-mobile-web-app-capable" content="yes">
+
+<meta name="apple-mobile-web-app-title" content="Nail Agenda">
+
+<meta name="theme-color" content="#efd0dc">
+
+<title>Nail Agenda</title>
+
+<style>
+
+*{box-sizing:border-box}
+
+body{margin:0;background:#fff7fa;color:#604653;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+
+header{text-align:center;background:#efd0dc;padding:28px 12px}
+
+h1{font-family:Georgia,serif;font-weight:400;font-size:34px;margin:8px}
+
+h2{font-size:21px}
+
+small{color:#987180}
+
+main{padding:16px;max-width:650px;margin:auto;padding-bottom:110px}
+
+.card{background:white;border:1px solid #efdee5;border-radius:18px;padding:15px;margin:12px 0}
+
+button{border:0;border-radius:12px;padding:12px;background:#efd0dc;color:#604653;font-size:15px;cursor:pointer}
+
+.primary{background:#bd809c;color:white;width:100%;margin-top:10px;font-weight:bold}
+
+nav{position:fixed;bottom:0;left:0;right:0;background:white;display:flex;justify-content:space-around;border-top:1px solid #efd0dc;padding-bottom:env(safe-area-inset-bottom)}
+
+nav button{background:white;font-size:10px;flex:1;padding:12px 2px}
+
+nav span{display:block;font-size:23px;margin-bottom:5px}
+
+input,select,textarea{width:100%;border:1px solid #e6ccd7;border-radius:10px;padding:12px;font-size:16px;background:white;color:#604653;margin:6px 0 15px}
+
+label{font-size:13px;font-weight:600}
+
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+
+.grid button{background:#fff7fa;padding:10px 0}
+
+.grid .active{background:#bd809c;color:white}
+
+.grid .marked{border-bottom:3px solid #bd809c}
+
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+.amount{font-size:25px;display:block;margin-top:8px}
+
+.empty{text-align:center;color:#987180;padding:25px 0}
+
+.danger{background:#fff0f2;color:#a54865}
+
+</style>
+
+</head>
+
+<body>
+
+<header>
+
+<small>✧ BEAUTY & ORGANIZATION ✧</small>
+
+<h1>Nail Agenda</h1>
+
+<small>La tua agenda, il tuo mondo ♡</small>
+
+</header>
+
+<main id="app"></main>
+
+<nav>
+
+<button onclick="go('agenda')"><span>▦</span>Agenda</button>
+
+<button onclick="go('clienti')"><span>♡</span>Clienti</button>
+
+<button onclick="go('promemoria')"><span>♧</span>Promemoria</button>
+
+<button onclick="go('conti')"><span>€</span>Contabilità</button>
+
+<button onclick="go('storico')"><span>◷</span>Storico</button>
+
+<button onclick="go('backup')"><span>⚙</span>Dati</button>
+
+</nav>
+
+<script>
+
+const app=document.getElementById('app');
+
+const key='nail-agenda-data-v1';
+
+let db={appointments:[],clients:[],expenses:[]};
+
+try{db=JSON.parse(localStorage.getItem(key))||db}catch(e){alert('Errore nella lettura dei dati')}
+
+function save(){
+
+try{localStorage.setItem(key,JSON.stringify(db))}
+
+catch(e){alert('Salvataggio non riuscito. Esporta una copia dei dati.')}
+
+}
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const day=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+
+const euro=n=>Number(n||0).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+
+const fmt=s=>new Date(s+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',month:'long',year:'numeric'});
+
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2);
+
+let selected=day(new Date());
+
+let month=new Date();
+
+let page='agenda';
+
+function go(p){page=p;render()}
+
+function move(n){month=new Date(month.getFullYear(),month.getMonth()+n,1);render()}
+
+function choose(d){selected=d;render()}
+
+function remove(k,id){
+
+if(confirm('Vuoi eliminare questa voce?')){
+
+db[k]=db[k].filter(x=>x.id!==id);save();render()
+
+}}
+
+function complete(id){
+
+let a=db.appointments.find(x=>x.id===id);
+
+a.done=!a.done;save();render()
+
+}
+
+function appointment(a){
+
+return `<div class="card">
+
+<div class="row"><b>${esc(a.time)} · ${esc(a.name)}</b><b>${euro(a.price)}</b></div>
+
+<p>${esc(a.service)} · ${esc(a.duration)} min</p>
+
+<small>${a.done?'✓ Completato':'Da effettuare'}</small>
+
+<p>${esc(a.notes)}</p>
+
+<div class="row">
+
+<button onclick="edit('appointments','${a.id}')">Modifica</button>
+
+<button onclick="complete('${a.id}')">${a.done?'Annulla ✓':'Completato ✓'}</button>
+
+<button class="danger" onclick="remove('appointments','${a.id}')">×</button>
+
+</div>
+
+<button style="margin-top:10px" onclick="calendarFile('${a.id}')">Aggiungi a Calendario iPhone</button>
+
+</div>`
+
+}
+
+function render(){
+
+let html='';
+
+if(page==='agenda'){
+
+let list=db.appointments.filter(a=>a.date===selected).sort((a,b)=>a.time.localeCompare(b.time));
+
+let y=month.getFullYear(),m=month.getMonth();
+
+let first=(new Date(y,m,1).getDay()+6)%7;
+
+let last=new Date(y,m+1,0).getDate();
+
+html=`<div class="stats">
+
+<div class="card"><small>Appuntamenti</small><b class="amount">${list.length}</b></div>
+
+<div class="card"><small>Incasso previsto</small><b class="amount">${euro(list.reduce((s,a)=>s+Number(a.price),0))}</b></div>
+
+</div>
+
+<div class="card">
+
+<div class="row"><button onclick="move(-1)">‹</button><b>${month.toLocaleDateString('it-IT',{month:'long',year:'numeric'})}</b><button onclick="move(1)">›</button></div>
+
+<br><div class="grid">${['L','M','M','G','V','S','D'].map(x=>`<small>${x}</small>`).join('')}${'<span></span>'.repeat(first)}`;
+
+for(let i=1;i<=last;i++){
+
+let d=day(new Date(y,m,i));
+
+html+=`<button class="${d===selected?'active':''} ${db.appointments.some(a=>a.date===d)?'marked':''}" onclick="choose('${d}')">${i}</button>`
+
+}
+
+html+=`</div></div><h2>${fmt(selected)}</h2>
+
+<button class="primary" onclick="edit('appointments')">＋ Nuovo appuntamento</button>
+
+${list.map(appointment).join('')||'<p class="empty">Nessun appuntamento ♡</p>'}`
+
+}
+
+if(page==='clienti'){
+
+html=`<h2>Rubrica clienti</h2><button class="primary" onclick="edit('clients')">＋ Nuova cliente</button>`;
+
+html+=db.clients.map(c=>`<div class="card"><b>${esc(c.name)}</b><p>${esc(c.phone)}</p><p>${esc(c.notes)}</p><small>${db.appointments.filter(a=>a.done&&a.name===c.name).length} trattamenti completati</small><br><br><div class="row"><button onclick="edit('clients','${c.id}')">Modifica</button><button class="danger" onclick="remove('clients','${c.id}')">Elimina</button></div></div>`).join('')||'<p class="empty">Nessuna cliente registrata</p>'
+
+}
+
+if(page==='promemoria'){
+
+html='<h2>Promemoria</h2><p>Per ricevere avvisi sul telefono, importa gli appuntamenti nel Calendario di iPhone.</p>';
+
+html+=db.appointments.filter(a=>!a.done&&new Date(a.date+'T'+a.time)>=new Date()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(a=>`<div class="card"><small>${fmt(a.date)}</small><p><b>${esc(a.time)} · ${esc(a.name)}</b></p><p>${esc(a.service)}</p><button onclick="calendarFile('${a.id}')">Esporta nel Calendario</button></div>`).join('')||'<p class="empty">Nessun appuntamento futuro</p>'
+
+}
+
+if(page==='conti'){
+
+let prefix=selected.slice(0,7);
+
+let income=db.appointments.filter(a=>a.done&&a.date.startsWith(prefix)).reduce((s,a)=>s+Number(a.price),0);
+
+let expenses=db.expenses.filter(a=>a.date.startsWith(prefix));
+
+let total=expenses.reduce((s,a)=>s+Number(a.amount),0);
+
+html=`<h2>Contabilità</h2><label>Mese<input type="month" value="${prefix}" onchange="selected=this.value+'-01';month=new Date(selected+'T12:00:00');render()"></label>
+
+<div class="stats"><div class="card"><small>Incassi</small><b class="amount">${euro(income)}</b></div><div class="card"><small>Spese</small><b class="amount">${euro(total)}</b></div></div>
+
+<div class="card"><small>Saldo mensile</small><b class="amount">${euro(income-total)}</b></div>
+
+<small>I trattamenti completati sono considerati incassati.</small>
+
+<h2>Registro spese</h2><button class="primary" onclick="edit('expenses')">＋ Nuova spesa</button>`;
+
+html+=expenses.map(e=>`<div class="card"><div class="row"><b>${esc(e.description)}</b><b>${euro(e.amount)}</b></div><p>${fmt(e.date)} · ${esc(e.category)}</p><div class="row"><button onclick="edit('expenses','${e.id}')">Modifica</button><button class="danger" onclick="remove('expenses','${e.id}')">Elimina</button></div></div>`).join('')
+
+}
+
+if(page==='storico'){
+
+html='<h2>Storico trattamenti</h2>';
+
+html+=db.appointments.filter(a=>a.done).sort((a,b)=>b.date.localeCompare(a.date)).map(a=>`<div class="card"><small>${fmt(a.date)}</small><div class="row"><b>${esc(a.name)}</b><b>${euro(a.price)}</b></div><p>${esc(a.service)}</p><small>${esc(a.notes)}</small></div>`).join('')||'<p class="empty">Nessun trattamento completato</p>'
+
+}
+
+if(page==='backup'){
+
+html=`<h2>I tuoi dati</h2><div class="card"><p>I dati sono salvati su questo dispositivo. Esporta regolarmente una copia di sicurezza.</p><button class="primary" onclick="download(JSON.stringify(db),'nail-agenda-backup.json','application/json')">Esporta backup</button><br><br><label>Ripristina backup<input type="file" accept=".json" onchange="restore(this)"></label></div><small>Conserva i backup in un luogo privato.</small>`
+
+}
+
+app.innerHTML=html
+
+}
+
+function edit(k,id){
+
+let a=db[k].find(x=>x.id===id)||{};
+
+let field=(l,n,t,v='',extra='')=>`<label>${l}<input name="${n}" type="${t}" value="${esc(v)}" ${extra}></label>`;
+
+let html=`<div class="row"><h2>${id?'Modifica':'Nuova voce'}</h2><button onclick="render()">Chiudi</button></div><form id="form">`;
+
+if(k==='appointments'){
+
+html+=field('Nome cliente','name','text',a.name,'required list="names"')+`<datalist id="names">${db.clients.map(c=>`<option value="${esc(c.name)}"></option>`).join('')}</datalist>`;
+
+html+=field('Data','date','date',a.date||selected,'required')+field('Orario','time','time',a.time||'09:00','required');
+
+html+=field('Trattamento','service','text',a.service,'required list="services"')+`<datalist id="services"><option value="Refill gel"><option value="Semipermanente"><option value="Ricostruzione"><option value="Nail art"><option value="Rimozione"><option value="Manicure"></datalist>`;
+
+html+=field('Durata in minuti','duration','number',a.duration||60,'required min="5"')+field('Prezzo €','price','number',a.price,'required min="0" step="0.01"');
+
+html+=`<label>Promemoria<select name="reminder">${[0,15,30,60,1440].map(n=>`<option value="${n}" ${Number(a.reminder??30)===n?'selected':''}>${n===0?'Nessuno':n===1440?'Un giorno prima':n+' minuti prima'}</option>`).join('')}</select></label>`
+
+}
+
+if(k==='clients')html+=field('Nome e cognome','name','text',a.name,'required')+field('Telefono','phone','tel',a.phone);
+
+if(k==='expenses')html+=field('Descrizione','description','text',a.description,'required')+field('Data','date','date',a.date||selected,'required')+field('Importo €','amount','number',a.amount,'required min="0.01" step="0.01"')+field('Categoria','category','text',a.category||'Prodotti','required');
+
+html+=`<label>Note<textarea name="notes">${esc(a.notes)}</textarea></label><button class="primary" type="submit">Salva</button></form>`;
+
+app.innerHTML=html;
+
+document.getElementById('form').onsubmit=e=>{
+
+e.preventDefault();
+
+let v={...a,...Object.fromEntries(new FormData(e.target)),id:a.id||uid()};
+
+if(k==='appointments'){
+
+selected=v.date;
+
+month=new Date(selected+'T12:00:00');
+
+if(!db.clients.some(c=>c.name.toLowerCase()===v.name.toLowerCase()))db.clients.push({id:uid(),name:v.name,phone:'',notes:''})
+
+}
+
+db[k]=db[k].filter(x=>x.id!==v.id).concat(v);
+
+save();render()
+
+}
+
+}
+
+function download(content,name,type){
+
+let url=URL.createObjectURL(new Blob([content],{type}));
+
+let a=document.createElement('a');a.href=url;a.download=name;
+
+document.body.appendChild(a);a.click();a.remove();
+
+setTimeout(()=>URL.revokeObjectURL(url),60000)
+
+}
+
+async function restore(input){
+
+try{
+
+let v=JSON.parse(await input.files[0].text());
+
+if(!['appointments','clients','expenses'].every(k=>Array.isArray(v[k])&&v[k].every(x=>x&&typeof x.id==='string'&&/^[a-z0-9]+$/i.test(x.id))))throw Error();
+
+if(confirm('Sostituire tutti i dati con il backup?')){db=v;save();render()}
+
+}catch(e){alert('File di backup non valido')}
+
+}
+
+function calendarFile(id){
+
+let a=db.appointments.find(x=>x.id===id);
+
+let start=new Date(a.date+'T'+a.time);
+
+let end=new Date(start.getTime()+Number(a.duration)*60000);
+
+let stamp=d=>d.toISOString().replace(/[-:]/g,'').split('.')[0]+'Z';
+
+let clean=s=>String(s).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/[,;]/g,'\\$&');
+
+let lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Nail Agenda//IT','BEGIN:VEVENT','UID:'+a.id+'@nailagenda','DTSTAMP:'+stamp(new Date()),'DTSTART:'+stamp(start),'DTEND:'+stamp(end),'SUMMARY:'+clean(a.name+' - '+a.service)];
+
+if(Number(a.reminder)>0)lines.push('BEGIN:VALARM','TRIGGER:-PT'+Number(a.reminder)+'M','ACTION:DISPLAY','DESCRIPTION:Appuntamento Nail Agenda','END:VALARM');
+
+lines.push('END:VEVENT','END:VCALENDAR');
+
+download(lines.join('\r\n')+'\r\n','appuntamento.ics','text/calendar')
+
+}
+
+render();
+
+</script>
+
+</body>
+
+</html>
