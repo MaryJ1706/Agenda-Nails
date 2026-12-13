@@ -8,13 +8,15 @@
 
 <meta charset="UTF-8">
 
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 
 <meta name="apple-mobile-web-app-capable" content="yes">
 
 <meta name="apple-mobile-web-app-title" content="Nail Agenda">
 
 <meta name="theme-color" content="#efd0dc">
+
+<link rel="apple-touch-icon" href="icon.png">
 
 <title>Nail Agenda</title>
 
@@ -24,7 +26,7 @@
 
 body{margin:0;background:#fff7fa;color:#604653;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
 
-header{text-align:center;background:#efd0dc;padding:28px 12px}
+header{text-align:center;background:#efd0dc;padding:24px 12px}
 
 h1{font-family:Georgia,serif;font-weight:400;font-size:34px;margin:8px}
 
@@ -32,11 +34,11 @@ h2{font-size:21px}
 
 small{color:#987180}
 
-main{padding:16px;max-width:650px;margin:auto;padding-bottom:110px}
+main{padding:16px;max-width:750px;margin:auto;padding-bottom:125px}
 
 .card{background:white;border:1px solid #efdee5;border-radius:18px;padding:15px;margin:12px 0}
 
-button{border:0;border-radius:12px;padding:12px;background:#efd0dc;color:#604653;font-size:15px;cursor:pointer}
+button{border:0;border-radius:12px;padding:12px;background:#efd0dc;color:#604653;font-size:14px;cursor:pointer}
 
 .primary{background:#bd809c;color:white;width:100%;margin-top:10px;font-weight:bold}
 
@@ -44,29 +46,49 @@ nav{position:fixed;bottom:0;left:0;right:0;background:white;display:flex;justify
 
 nav button{background:white;font-size:10px;flex:1;padding:12px 2px}
 
-nav span{display:block;font-size:23px;margin-bottom:5px}
+nav span{display:block;font-size:22px;margin-bottom:5px}
 
 input,select,textarea{width:100%;border:1px solid #e6ccd7;border-radius:10px;padding:12px;font-size:16px;background:white;color:#604653;margin:6px 0 15px}
 
 label{font-size:13px;font-weight:600}
 
-.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
 
 .grid button{background:#fff7fa;padding:10px 0}
 
-.grid .active{background:#bd809c;color:white}
+.grid .active,.active{background:#bd809c;color:white}
 
 .grid .marked{border-bottom:3px solid #bd809c}
 
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 
-.amount{font-size:25px;display:block;margin-top:8px}
+.amount{font-size:24px;display:block;margin-top:8px}
 
 .empty{text-align:center;color:#987180;padding:25px 0}
 
 .danger{background:#fff0f2;color:#a54865}
+
+.pending{border-left:5px solid #bd809c}
+
+.done{background:#edf7ef;border-left:5px solid #83b28d}
+
+.week{overflow-x:auto}
+
+.timeline{display:grid;grid-template-columns:44px repeat(7,minmax(82px,1fr));min-width:618px}
+
+.hours,.daycol{position:relative}
+
+.slot{height:48px;border-bottom:1px solid #ecdce3;font-size:10px}
+
+.daycol{border-left:1px solid #ecdce3}
+
+.event{position:absolute;left:2px;right:2px;background:#efd0dc;border-radius:5px;padding:4px;font-size:10px;overflow:hidden;text-align:left}
+
+.event.done{background:#cce7d1}
+
+.dayhead{text-align:center;padding:8px;font-size:12px}
 
 </style>
 
@@ -116,7 +138,7 @@ function save(){
 
 try{localStorage.setItem(key,JSON.stringify(db))}
 
-catch(e){alert('Salvataggio non riuscito. Esporta una copia dei dati.')}
+catch(e){alert('Salvataggio non riuscito. Esporta un backup.')}
 
 }
 
@@ -130,17 +152,31 @@ const fmt=s=>new Date(s+'T12:00:00').toLocaleDateString('it-IT',{day:'numeric',m
 
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2);
 
-let selected=day(new Date());
+const paid=a=>Number(a.paid??(a.done?a.price:0));
 
-let month=new Date();
+const balance=a=>Math.max(0,Number(a.price)-paid(a));
 
-let page='agenda';
+const mins=t=>Number(t.split(':')[0])*60+Number(t.split(':')[1]);
+
+let selected=day(new Date()),month=new Date(),page='agenda',view='month';
 
 function go(p){page=p;render()}
 
-function move(n){month=new Date(month.getFullYear(),month.getMonth()+n,1);render()}
+function choose(d){selected=d;month=new Date(d+'T12:00:00');render()}
 
-function choose(d){selected=d;render()}
+function move(n){
+
+if(view==='week'){
+
+let d=new Date(selected+'T12:00:00');
+
+d.setDate(d.getDate()+n*7);choose(day(d))
+
+}else{
+
+month=new Date(month.getFullYear(),month.getMonth()+n,1);render()
+
+}}
 
 function remove(k,id){
 
@@ -154,13 +190,27 @@ function complete(id){
 
 let a=db.appointments.find(x=>x.id===id);
 
-a.done=!a.done;save();render()
+a.paid=paid(a);a.done=!a.done;
+
+if(a.done&&balance(a)>0&&confirm('Hai ricevuto tutto il pagamento?')){
+
+a.paid=Number(a.price);
+
+a.payments=a.payments||[];
+
+let previous=a.payments.reduce((s,p)=>s+Number(p.amount),0);
+
+if(a.paid>previous)a.payments.push({date:day(new Date()),amount:a.paid-previous})
+
+}
+
+save();render()
 
 }
 
 function appointment(a){
 
-return `<div class="card">
+return `<div class="card ${a.done?'done':'pending'}">
 
 <div class="row"><b>${esc(a.time)} · ${esc(a.name)}</b><b>${euro(a.price)}</b></div>
 
@@ -168,13 +218,15 @@ return `<div class="card">
 
 <small>${a.done?'✓ Completato':'Da effettuare'}</small>
 
+<p>Pagato: <b>${euro(paid(a))}</b><br>Da ricevere: <b>${euro(balance(a))}</b></p>
+
 <p>${esc(a.notes)}</p>
 
 <div class="row">
 
 <button onclick="edit('appointments','${a.id}')">Modifica</button>
 
-<button onclick="complete('${a.id}')">${a.done?'Annulla ✓':'Completato ✓'}</button>
+<button onclick="complete('${a.id}')">${a.done?'Riapri':'Completato ✓'}</button>
 
 <button class="danger" onclick="remove('appointments','${a.id}')">×</button>
 
@@ -186,6 +238,58 @@ return `<div class="card">
 
 }
 
+function weekly(){
+
+let d=new Date(selected+'T12:00:00');
+
+d.setDate(d.getDate()-(d.getDay()+6)%7);
+
+let dates=Array.from({length:7},(_,i)=>{
+
+let x=new Date(d);x.setDate(x.getDate()+i);return day(x)
+
+});
+
+let list=db.appointments.filter(a=>dates.includes(a.date));
+
+let start=Math.min(8,...list.map(a=>Math.floor(mins(a.time)/60)));
+
+let end=Math.min(24,Math.max(20,...list.map(a=>Math.ceil((mins(a.time)+Number(a.duration))/60))));
+
+let hours=Array.from({length:end-start},(_,i)=>start+i);
+
+let html=`<div class="card"><div class="row"><button onclick="move(-1)">‹</button><b>${fmt(dates[0])} – ${fmt(dates[6])}</b><button onclick="move(1)">›</button></div><p><small>Scorri lateralmente per vedere tutta la settimana.</small></p><div class="week"><div class="timeline"><div></div>`;
+
+html+=dates.map((s,i)=>`<button class="dayhead ${s===selected?'active':''}" onclick="choose('${s}')">${['Lun','Mar','Mer','Gio','Ven','Sab','Dom'][i]}<br>${Number(s.slice(-2))}</button>`).join('');
+
+html+=`<div class="hours">${hours.map(h=>`<div class="slot">${String(h).padStart(2,'0')}:00</div>`).join('')}</div>`;
+
+for(let s of dates){
+
+html+=`<div class="daycol">${hours.map(()=>'<div class="slot"></div>').join('')}`;
+
+html+=list.filter(a=>a.date===s).map(a=>`<button class="event ${a.done?'done':''}" style="top:${(mins(a.time)-start*60)*.8}px;height:${Math.max(20,Number(a.duration)*.8)}px" onclick="edit('appointments','${a.id}')">${esc(a.time)}<br>${esc(a.name)}<br>${esc(a.service)}</button>`).join('');
+
+html+='</div>'
+
+}
+
+return html+'</div></div></div>'
+
+}
+
+function paymentList(a){
+
+return Array.isArray(a.payments)?a.payments:paid(a)>0?[{date:a.date,amount:paid(a)}]:[]
+
+}
+
+function receipts(prefix){
+
+return db.appointments.flatMap(paymentList).filter(p=>p.date.startsWith(prefix)).reduce((s,p)=>s+Number(p.amount),0)
+
+}
+
 function render(){
 
 let html='';
@@ -194,25 +298,25 @@ if(page==='agenda'){
 
 let list=db.appointments.filter(a=>a.date===selected).sort((a,b)=>a.time.localeCompare(b.time));
 
+html=`<div class="stats">
+
+<div class="card"><small>Appuntamenti</small><b class="amount">${list.length}</b></div>
+
+<div class="card"><small>Incasso previsto</small><b class="amount">${euro(list.reduce((s,a)=>s+Number(a.price),0))}</b></div></div>
+
+<div class="row"><button class="${view==='month'?'active':''}" onclick="view='month';render()">Mese</button><button class="${view==='week'?'active':''}" onclick="view='week';render()">Settimana</button><button onclick="choose(day(new Date()))">Oggi</button></div>`;
+
+if(view==='week')html+=weekly();
+
+else{
+
 let y=month.getFullYear(),m=month.getMonth();
 
 let first=(new Date(y,m,1).getDay()+6)%7;
 
 let last=new Date(y,m+1,0).getDate();
 
-html=`<div class="stats">
-
-<div class="card"><small>Appuntamenti</small><b class="amount">${list.length}</b></div>
-
-<div class="card"><small>Incasso previsto</small><b class="amount">${euro(list.reduce((s,a)=>s+Number(a.price),0))}</b></div>
-
-</div>
-
-<div class="card">
-
-<div class="row"><button onclick="move(-1)">‹</button><b>${month.toLocaleDateString('it-IT',{month:'long',year:'numeric'})}</b><button onclick="move(1)">›</button></div>
-
-<br><div class="grid">${['L','M','M','G','V','S','D'].map(x=>`<small>${x}</small>`).join('')}${'<span></span>'.repeat(first)}`;
+html+=`<div class="card"><div class="row"><button onclick="move(-1)">‹</button><b>${month.toLocaleDateString('it-IT',{month:'long',year:'numeric'})}</b><button onclick="move(1)">›</button></div><br><div class="grid">${['L','M','M','G','V','S','D'].map(x=>`<small>${x}</small>`).join('')}${'<span></span>'.repeat(first)}`;
 
 for(let i=1;i<=last;i++){
 
@@ -222,25 +326,23 @@ html+=`<button class="${d===selected?'active':''} ${db.appointments.some(a=>a.da
 
 }
 
-html+=`</div></div><h2>${fmt(selected)}</h2>
+html+='</div></div>'
 
-<button class="primary" onclick="edit('appointments')">＋ Nuovo appuntamento</button>
+}
 
-${list.map(appointment).join('')||'<p class="empty">Nessun appuntamento ♡</p>'}`
+html+=`<h2>${fmt(selected)}</h2><button class="primary" onclick="edit('appointments')">＋ Nuovo appuntamento</button>${list.map(appointment).join('')||'<p class="empty">Nessun appuntamento ♡</p>'}`
 
 }
 
 if(page==='clienti'){
 
-html=`<h2>Rubrica clienti</h2><button class="primary" onclick="edit('clients')">＋ Nuova cliente</button>`;
-
-html+=db.clients.map(c=>`<div class="card"><b>${esc(c.name)}</b><p>${esc(c.phone)}</p><p>${esc(c.notes)}</p><small>${db.appointments.filter(a=>a.done&&a.name===c.name).length} trattamenti completati</small><br><br><div class="row"><button onclick="edit('clients','${c.id}')">Modifica</button><button class="danger" onclick="remove('clients','${c.id}')">Elimina</button></div></div>`).join('')||'<p class="empty">Nessuna cliente registrata</p>'
+html=`<h2>Rubrica clienti</h2><input placeholder="Cerca cliente..." oninput="filterClients(this.value)"><button class="primary" onclick="edit('clients')">＋ Nuova cliente</button><div id="clientlist"></div>`
 
 }
 
 if(page==='promemoria'){
 
-html='<h2>Promemoria</h2><p>Per ricevere avvisi sul telefono, importa gli appuntamenti nel Calendario di iPhone.</p>';
+html='<h2>Promemoria</h2><p>Esporta gli appuntamenti nel Calendario iPhone per ricevere gli avvisi.</p>';
 
 html+=db.appointments.filter(a=>!a.done&&new Date(a.date+'T'+a.time)>=new Date()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(a=>`<div class="card"><small>${fmt(a.date)}</small><p><b>${esc(a.time)} · ${esc(a.name)}</b></p><p>${esc(a.service)}</p><button onclick="calendarFile('${a.id}')">Esporta nel Calendario</button></div>`).join('')||'<p class="empty">Nessun appuntamento futuro</p>'
 
@@ -250,19 +352,21 @@ if(page==='conti'){
 
 let prefix=selected.slice(0,7);
 
-let income=db.appointments.filter(a=>a.done&&a.date.startsWith(prefix)).reduce((s,a)=>s+Number(a.price),0);
+let income=receipts(prefix);
 
 let expenses=db.expenses.filter(a=>a.date.startsWith(prefix));
 
 let total=expenses.reduce((s,a)=>s+Number(a.amount),0);
 
-html=`<h2>Contabilità</h2><label>Mese<input type="month" value="${prefix}" onchange="selected=this.value+'-01';month=new Date(selected+'T12:00:00');render()"></label>
+let due=db.appointments.filter(a=>a.date.startsWith(prefix)).reduce((s,a)=>s+balance(a),0);
 
-<div class="stats"><div class="card"><small>Incassi</small><b class="amount">${euro(income)}</b></div><div class="card"><small>Spese</small><b class="amount">${euro(total)}</b></div></div>
+html=`<h2>Contabilità</h2><label>Giorno<input type="date" value="${selected}" onchange="choose(this.value)"></label>
 
-<div class="card"><small>Saldo mensile</small><b class="amount">${euro(income-total)}</b></div>
+<div class="card"><small>Incassi del giorno</small><b class="amount">${euro(receipts(selected))}</b></div>
 
-<small>I trattamenti completati sono considerati incassati.</small>
+<h2>Riepilogo mensile</h2>
+
+<div class="stats"><div class="card"><small>Incassi ricevuti</small><b class="amount">${euro(income)}</b></div><div class="card"><small>Spese</small><b class="amount">${euro(total)}</b></div><div class="card"><small>Saldo mensile</small><b class="amount">${euro(income-total)}</b></div><div class="card"><small>Da ricevere</small><b class="amount">${euro(due)}</b></div></div>
 
 <h2>Registro spese</h2><button class="primary" onclick="edit('expenses')">＋ Nuova spesa</button>`;
 
@@ -274,17 +378,25 @@ if(page==='storico'){
 
 html='<h2>Storico trattamenti</h2>';
 
-html+=db.appointments.filter(a=>a.done).sort((a,b)=>b.date.localeCompare(a.date)).map(a=>`<div class="card"><small>${fmt(a.date)}</small><div class="row"><b>${esc(a.name)}</b><b>${euro(a.price)}</b></div><p>${esc(a.service)}</p><small>${esc(a.notes)}</small></div>`).join('')||'<p class="empty">Nessun trattamento completato</p>'
+html+=db.appointments.filter(a=>a.done).sort((a,b)=>b.date.localeCompare(a.date)).map(appointment).join('')||'<p class="empty">Nessun trattamento completato</p>'
 
 }
 
 if(page==='backup'){
 
-html=`<h2>I tuoi dati</h2><div class="card"><p>I dati sono salvati su questo dispositivo. Esporta regolarmente una copia di sicurezza.</p><button class="primary" onclick="download(JSON.stringify(db),'nail-agenda-backup.json','application/json')">Esporta backup</button><br><br><label>Ripristina backup<input type="file" accept=".json" onchange="restore(this)"></label></div><small>Conserva i backup in un luogo privato.</small>`
+html=`<h2>I tuoi dati</h2><div class="card"><p>I dati sono salvati sul dispositivo. Esporta regolarmente una copia privata.</p><button class="primary" onclick="download(JSON.stringify(db),'nail-agenda-backup.json','application/json')">Esporta backup</button><br><br><label>Ripristina backup<input type="file" accept=".json" onchange="restore(this)"></label></div><small>Nail Agenda 2.0</small>`
 
 }
 
-app.innerHTML=html
+app.innerHTML=html;
+
+if(page==='clienti')filterClients('')
+
+}
+
+function filterClients(q){
+
+document.getElementById('clientlist').innerHTML=db.clients.filter(c=>c.name.toLowerCase().includes(q.toLowerCase())).map(c=>`<div class="card"><b>${esc(c.name)}</b><p>${esc(c.phone)}</p><p>${esc(c.notes)}</p><small>${db.appointments.filter(a=>a.done&&a.name===c.name).length} trattamenti completati</small><br><br><div class="row"><button onclick="edit('clients','${c.id}')">Modifica</button><button class="danger" onclick="remove('clients','${c.id}')">Elimina</button></div></div>`).join('')||'<p class="empty">Nessuna cliente trovata</p>'
 
 }
 
@@ -304,7 +416,11 @@ html+=field('Data','date','date',a.date||selected,'required')+field('Orario','ti
 
 html+=field('Trattamento','service','text',a.service,'required list="services"')+`<datalist id="services"><option value="Refill gel"><option value="Semipermanente"><option value="Ricostruzione"><option value="Nail art"><option value="Rimozione"><option value="Manicure"></datalist>`;
 
-html+=field('Durata in minuti','duration','number',a.duration||60,'required min="5"')+field('Prezzo €','price','number',a.price,'required min="0" step="0.01"');
+html+=field('Durata in minuti','duration','number',a.duration||60,'required min="5" max="1440"')+field('Prezzo totale €','price','number',a.price,'required min="0" step="0.01"');
+
+html+=field('Totale già pagato € (acconto incluso)','paid','number',paid(a),'required min="0" step="0.01"');
+
+html+=field('Data del nuovo pagamento','paymentDate','date',day(new Date()),'required');
 
 html+=`<label>Promemoria<select name="reminder">${[0,15,30,60,1440].map(n=>`<option value="${n}" ${Number(a.reminder??30)===n?'selected':''}>${n===0?'Nessuno':n===1440?'Un giorno prima':n+' minuti prima'}</option>`).join('')}</select></label>`
 
@@ -318,6 +434,8 @@ html+=`<label>Note<textarea name="notes">${esc(a.notes)}</textarea></label><butt
 
 app.innerHTML=html;
 
+window.scrollTo(0,0);
+
 document.getElementById('form').onsubmit=e=>{
 
 e.preventDefault();
@@ -326,13 +444,33 @@ let v={...a,...Object.fromEntries(new FormData(e.target)),id:a.id||uid()};
 
 if(k==='appointments'){
 
-selected=v.date;
+if(Number(v.paid)>Number(v.price)){alert('Il pagamento supera il prezzo totale.');return}
 
-month=new Date(selected+'T12:00:00');
+let start=new Date(v.date+'T'+v.time).getTime(),end=start+Number(v.duration)*60000;
+
+let conflict=db.appointments.find(x=>{
+
+let s=new Date(x.date+'T'+x.time).getTime();
+
+return x.id!==v.id&&start<s+Number(x.duration)*60000&&end>s
+
+});
+
+if(conflict&&!confirm('Attenzione! Si sovrappone con '+conflict.name+' alle '+conflict.time+'. Salvare comunque?'))return;
+
+v.payments=paymentList(a).slice();
+
+let delta=Number(v.paid)-paid(a);
+
+if(delta!==0)v.payments.push({date:v.paymentDate,amount:delta});
+
+selected=v.date;month=new Date(selected+'T12:00:00');
 
 if(!db.clients.some(c=>c.name.toLowerCase()===v.name.toLowerCase()))db.clients.push({id:uid(),name:v.name,phone:'',notes:''})
 
 }
+
+if(k==='clients'&&a.id&&a.name!==v.name)db.appointments.forEach(x=>{if(x.name===a.name)x.name=v.name});
 
 db[k]=db[k].filter(x=>x.id!==v.id).concat(v);
 
@@ -392,8 +530,15 @@ download(lines.join('\r\n')+'\r\n','appuntamento.ics','text/calendar')
 
 render();
 
+if('serviceWorker' in navigator){
+
+navigator.serviceWorker.register('./sw.js').catch(()=>{})
+
+}
+
 </script>
 
 </body>
 
 </html>
+
